@@ -14,6 +14,7 @@ body{background:var(--bg);color:var(--text);font:400 15px/1.45 Onest,system-ui,s
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hidden{display:none!important}
 .app{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100dvh}
 .stage{display:flex;flex-direction:column;padding:16px 20px;gap:14px;min-width:0}
 .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -25,10 +26,10 @@ button{cursor:pointer}
 .load{display:flex;gap:8px}
 .load input{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 12px}
 .screen{position:relative;width:100%;max-height:calc(100dvh - 150px);aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;margin:0 auto}
-.screen iframe,.screen #player{position:absolute;inset:0;width:100%;height:100%}
+.box{position:absolute;inset:0}
+.box iframe{width:100%;height:100%;border:0;display:block}
 .empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:6px;color:var(--muted);padding:20px;z-index:1;background:#0d0f1a}
 .empty b{color:var(--text);font-size:18px}
-.empty.hide{display:none}
 .chat{display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line);min-height:0}
 .chat header{padding:14px 16px;border-bottom:1px solid var(--line);font-weight:700}
 .chat header small{display:block;font-weight:400;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -44,7 +45,6 @@ button{cursor:pointer}
 .join h2{margin:0;font-size:20px}
 .join p{margin:0;color:var(--muted)}
 .join input{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
-.join.hide{display:none}
 @media (max-width:860px){
   .app{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);height:100dvh}
   .stage{padding:12px}
@@ -72,12 +72,13 @@ button{cursor:pointer}
       <button class="btn" id="copy">Скопировать ссылку</button>
     </div>
     <div class="load">
-      <input id="url" placeholder="Вставьте ссылку на видео с YouTube">
+      <input id="url" placeholder="Ссылка на видео: YouTube, RuTube или VK Видео">
       <button class="btn primary" id="loadBtn">Включить</button>
     </div>
     <div class="screen">
-      <div class="empty" id="empty"><b>Видео пока нет</b><span>Вставьте ссылку на YouTube выше. Оно запустится у всех в комнате.</span></div>
-      <div id="player"></div>
+      <div class="empty" id="empty"><b>Видео пока нет</b><span>Вставьте ссылку на YouTube, RuTube или VK Видео. Оно запустится у всех в комнате.</span></div>
+      <div class="box" id="ytbox"><div id="ytplayer"></div></div>
+      <div class="box hidden" id="extbox"></div>
     </div>
   </main>
 
@@ -104,84 +105,216 @@ if (!room) {
   history.replaceState(null, '', '?room=' + room);
 }
 $('roomName').textContent = room;
-let myName = '';
+let myName = '', joined = false;
 try { $('nameInput').value = localStorage.getItem('wt-name') || ''; } catch (e) {}
 
-// ---- плеер
-let player, ready = false, joined = false, curVideo = null, pending = null;
+// ---- общее состояние плеера
+let cur = null;            // { a: адаптер, key, video }
+let pending = null;        // состояние, пришедшее до готовности YouTube API
 let applying = false, applyTimer = null;
 let lastT = 0, lastAt = Date.now(), lastPlaying = false;
 
-function onYouTubeIframeAPIReady() {
-  player = new YT.Player('player', {
-    width: '100%', height: '100%',
-    playerVars: { playsinline: 1, rel: 0 },
-    events: {
-      onReady: () => { ready = true; if (pending) { applyState(pending); pending = null; } },
-      onStateChange: onPlayerState
-    }
-  });
+function resetTrack() {
+  lastT = cur ? cur.a.time() : 0; lastAt = Date.now(); lastPlaying = cur ? cur.a.playing() : false;
 }
-
-function remote(fn) {            // действия, пришедшие от других: не отправляем их обратно
+// Действия, пришедшие от других: не отправляем их обратно на сервер
+function remote(fn, ms = 1000) {
   applying = true;
   clearTimeout(applyTimer);
   fn();
-  applyTimer = setTimeout(() => { applying = false; lastT = player.getCurrentTime(); lastAt = Date.now(); }, 1000);
+  applyTimer = setTimeout(() => { applying = false; resetTrack(); }, ms);
 }
+// Действия самого пользователя в плеере: отправляем на сервер
+function user(type, time) {
+  if (applying || !cur) return;
+  socket.emit(type, { time });
+}
+function show(which) {
+  $('ytbox').classList.toggle('hidden', which !== 'yt');
+  $('extbox').classList.toggle('hidden', which !== 'ext');
+  if (which === 'yt') $('extbox').textContent = '';
+}
+function makeFrame(src) {
+  const box = $('extbox');
+  box.textContent = '';
+  const f = document.createElement('iframe');
+  f.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture; clipboard-write';
+  f.allowFullscreen = true;
+  f.src = src;
+  box.appendChild(f);
+  return f;
+}
+const scripts = {};
+function loadScript(src) {
+  return scripts[src] || (scripts[src] = new Promise((ok, fail) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = ok; s.onerror = () => { delete scripts[src]; fail(); };
+    document.head.appendChild(s);
+  }));
+}
+const hms = (t) => `${Math.floor(t / 3600)}h${Math.floor(t % 3600 / 60)}m${Math.floor(t % 60)}s`;
+
+// ---- адаптеры: у каждого плеера один и тот же набор методов
+// mount / play / pause / seek / time / playing / live / destroy
+
+const yt = {
+  ready: false, p: null, jump: 1.5,
+  init() {
+    this.p = new YT.Player('ytplayer', {
+      width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0 },
+      events: {
+        onReady: () => { this.ready = true; if (pending) { applyState(pending); pending = null; } },
+        onStateChange: (e) => {
+          if (!cur || cur.a !== this) return;
+          const t = this.p.getCurrentTime();
+          if (e.data === 1) user('play', t); else if (e.data === 2) user('pause', t);
+        }
+      }
+    });
+  },
+  mount(v, t, playing) {
+    show('yt');
+    const o = { videoId: v.id, startSeconds: t };
+    playing ? this.p.loadVideoById(o) : this.p.cueVideoById(o);
+  },
+  play() { this.p.playVideo(); }, pause() { this.p.pauseVideo(); }, seek(t) { this.p.seekTo(t, true); },
+  time() { return this.p.getCurrentTime(); },
+  playing() { return this.p.getPlayerState() === 1; },
+  live() { const s = this.p.getPlayerState(); return s === 1 || s === 2; },
+  destroy() { try { this.p.stopVideo(); } catch (e) {} }
+};
+function onYouTubeIframeAPIReady() { yt.init(); }
+
+const rt = {
+  f: null, t: 0, at: 0, pl: false, ready: false, want: null, jump: 2,
+  mount(v, t, playing) {
+    show('ext');
+    this.t = t; this.at = Date.now(); this.pl = false; this.ready = false; this.want = { t, playing };
+    const q = new URLSearchParams({ t: Math.floor(t), bmstart: Math.floor(t) });
+    if (playing) q.set('autoplay', '1');
+    if (v.key) q.set('p', v.key);
+    this.f = makeFrame(`https://rutube.ru/play/embed/${v.id}/?${q}`);
+  },
+  cmd(type, data) { if (this.f) this.f.contentWindow.postMessage(JSON.stringify({ type, data: data || {} }), '*'); },
+  play() { this.cmd('player:play'); }, pause() { this.cmd('player:pause'); },
+  seek(t) { this.cmd('player:setCurrentTime', { time: t }); this.t = t; this.at = Date.now(); },
+  time() { return this.pl ? this.t + (Date.now() - this.at) / 1000 : this.t; },
+  playing() { return this.pl; },
+  live() { return this.ready; },
+  onMsg(m) {
+    if (m.type === 'player:ready') {
+      this.ready = true;
+      remote(() => { if (this.want.t > 1) this.seek(this.want.t); this.want.playing ? this.play() : this.pause(); });
+    } else if (m.type === 'player:currentTime') {
+      this.t = m.data.time; this.at = Date.now();
+    } else if (m.type === 'player:changeState') {
+      const s = m.data.state;
+      if (s === 'playing') { this.pl = true; this.at = Date.now(); user('play', this.t); }
+      else if (s === 'paused' || s === 'pause') { this.t = this.time(); this.pl = false; user('pause', this.t); }
+    }
+  },
+  destroy() { this.cmd('player:remove'); this.f = null; }
+};
+// сообщения от плеера RuTube приходят в виде JSON через postMessage
+window.addEventListener('message', (e) => {
+  if (!cur || cur.a !== rt || !rt.f || e.source !== rt.f.contentWindow) return;
+  let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+  rt.onMsg(m);
+});
+
+const vk = {
+  f: null, p: null, ready: false, want: null, jump: 2.5,
+  mount(v, t, playing) {
+    show('ext');
+    this.ready = false; this.p = null; this.want = { t, playing };
+    const my = cur;
+    loadScript('https://vk.ru/js/api/videoplayer.js').then(() => {
+      if (cur !== my) return;
+      const [oid, id] = v.id.split('_');
+      const q = new URLSearchParams({ oid, id, hd: 2, js_api: 1 });
+      if (v.key) q.set('hash', v.key);
+      if (t > 1) q.set('t', hms(t));
+      if (playing) q.set('autoplay', 1);
+      this.f = makeFrame('https://vk.ru/video_ext.php?' + q);
+      const p = this.p = VK.VideoPlayer(this.f);
+      p.on('inited', () => {
+        this.ready = true;
+        remote(() => { if (this.want.t > 1) p.seek(this.want.t); this.want.playing ? p.play() : p.pause(); });
+      });
+      p.on('started', () => user('play', this.time()));
+      p.on('resumed', () => user('play', this.time()));
+      p.on('paused', () => user('pause', this.time()));
+    }).catch(() => addMsg({ system: true, text: 'Не удалось загрузить плеер VK. Проверьте доступ к vk.ru и отключите защиту от трекинга в браузере.' }));
+  },
+  play() { if (this.p) this.p.play(); }, pause() { if (this.p) this.p.pause(); },
+  seek(t) { if (this.p) this.p.seek(t); },
+  time() { try { return this.p.getCurrentTime(); } catch (e) { return this.want ? this.want.t : 0; } },
+  playing() { try { return this.p.getState() === 'playing'; } catch (e) { return false; } },
+  live() { return this.ready; },
+  destroy() { try { this.p.destroy(); } catch (e) {} this.p = null; this.f = null; }
+};
+
+const adapters = { yt, rt, vk };
 
 function applyState(s) {
-  if (!ready) { pending = s; return; }
-  if (!s.videoId) return;
+  if (!s.video) return;
+  const a = adapters[s.video.p];
+  if (a === yt && !yt.ready) { pending = s; return; }
   $('empty').classList.add('hide');
+  $('empty').style.display = 'none';
+  const key = s.video.p + ':' + s.video.id;
+  if (!cur || cur.key !== key) {
+    if (cur) cur.a.destroy();
+    cur = { a, key, video: s.video };
+    remote(() => a.mount(s.video, s.time, s.playing), 4000);
+    return;
+  }
+  if (a.want && !a.ready) { a.want = { t: s.time, playing: s.playing }; return; }
   remote(() => {
-    if (s.videoId !== curVideo) {
-      curVideo = s.videoId;
-      const opts = { videoId: s.videoId, startSeconds: s.time };
-      s.playing ? player.loadVideoById(opts) : player.cueVideoById(opts);
-      return;
-    }
-    if (Math.abs(player.getCurrentTime() - s.time) > 1.2) player.seekTo(s.time, true);
-    s.playing ? player.playVideo() : player.pauseVideo();
+    if (Math.abs(a.time() - s.time) > 1.5) a.seek(s.time);
+    s.playing ? a.play() : a.pause();
   });
 }
 
-function onPlayerState(e) {
-  if (applying || !curVideo) return;
-  const t = player.getCurrentTime();
-  if (e.data === YT.PlayerState.PLAYING) socket.emit('play', { time: t });
-  else if (e.data === YT.PlayerState.PAUSED) socket.emit('pause', { time: t });
-}
-
-// перемотка на паузе: плеер не присылает событие, поэтому следим за скачком времени
+// перемотка: не все плееры присылают событие, поэтому следим за скачком времени
 setInterval(() => {
-  if (!ready || !curVideo || applying) return;
-  const st = player.getPlayerState();
-  if (st !== 1 && st !== 2) return;
-  const t = player.getCurrentTime();
+  if (!cur || applying || !cur.a.live()) return;
+  const a = cur.a, t = a.time(), pl = a.playing();
   const expected = lastPlaying ? lastT + (Date.now() - lastAt) / 1000 : lastT;
-  if (Math.abs(t - expected) > 1.5) socket.emit('seek', { time: t });
-  lastT = t; lastAt = Date.now(); lastPlaying = st === 1;
+  if (Math.abs(t - expected) > a.jump) socket.emit('seek', { time: t });
+  lastT = t; lastAt = Date.now(); lastPlaying = pl;
 }, 500);
 
-// ---- загрузка видео
-function parseVideoId(v) {
-  const m = v.trim().match(/(?:youtu\.be\/|v=|embed\/|shorts\/|live\/)([\w-]{11})/) || v.trim().match(/^([\w-]{11})$/);
-  return m && m[1];
+// ---- разбор ссылок
+function parseVideo(input) {
+  const v = input.trim();
+  const q = (k) => (v.match(new RegExp('[?&]' + k + '=([\\w-]+)')) || [])[1];
+  let m = v.match(/rutube\.ru\/(?:video\/(?:private\/)?|play\/embed\/)([0-9a-f]{32})/i);
+  if (m) return { p: 'rt', id: m[1].toLowerCase(), key: q('p') };
+  if (/(?:vk\.com|vk\.ru|vkvideo\.ru)/i.test(v)) {
+    if (/video_ext/.test(v) && q('oid') && q('id')) return { p: 'vk', id: q('oid') + '_' + q('id'), key: q('hash') };
+    m = v.match(/video(-?\d+_\d+)/);
+    if (m) return { p: 'vk', id: m[1], key: q('hash') };
+    return null;
+  }
+  m = v.match(/(?:youtu\.be\/|v=|embed\/|shorts\/|live\/)([\w-]{11})/) || v.match(/^([\w-]{11})$/);
+  return m ? { p: 'yt', id: m[1] } : null;
 }
+
 function loadFromInput() {
-  const id = parseVideoId($('url').value);
-  if (!id) { $('url').setCustomValidity('x'); $('url').placeholder = 'Не похоже на ссылку YouTube'; $('url').value = ''; return; }
+  const video = parseVideo($('url').value);
   $('url').value = '';
-  socket.emit('load', { videoId: id });
-  applyState({ videoId: id, playing: true, time: 0 });
+  if (!video) { $('url').placeholder = 'Не похоже на ссылку YouTube, RuTube или VK Видео'; return; }
+  $('url').placeholder = 'Ссылка на видео: YouTube, RuTube или VK Видео';
+  socket.emit('load', { video });
+  applyState({ video, playing: true, time: 0 });
 }
 $('loadBtn').onclick = loadFromInput;
 $('url').addEventListener('keydown', (e) => e.key === 'Enter' && loadFromInput());
 $('resync').onclick = () => socket.emit('sync');
 $('copy').onclick = async (e) => {
   try { await navigator.clipboard.writeText(location.href); e.target.textContent = 'Ссылка скопирована'; }
-  catch { e.target.textContent = 'Скопируйте из адресной строки'; }
+  catch (err) { e.target.textContent = 'Скопируйте из адресной строки'; }
   setTimeout(() => (e.target.textContent = 'Скопировать ссылку'), 2000);
 };
 
@@ -212,7 +345,7 @@ $('joinForm').onsubmit = (e) => {
   e.preventDefault();
   myName = $('nameInput').value.trim();
   try { localStorage.setItem('wt-name', myName); } catch (err) {}
-  $('join').classList.add('hide');
+  $('join').classList.add('hidden');
   $('who').textContent = 'Вы: ' + myName;
   joined = true;
   socket.emit('join', { room, name: myName });
