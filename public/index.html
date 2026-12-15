@@ -3,32 +3,35 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Смотрим вместе</title>
+<title>🎄 Смотрим вместе</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎄%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#1c1a1a;--panel:#282525;--line:#3d3939;--text:#f1ece6;--muted:#9c9490;--accent:#ff6b5e;--accent-ink:#2e0a07;color-scheme:dark}
+:root{--bg:#0f1b2d;--panel:#172a42;--line:#2a4260;--text:#f4f0e6;--muted:#8fa6bf;--accent:#f4c95d;--btn:#c9373a;--btn-ink:#fff7ee;color-scheme:dark}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--text);font:400 15px/1.45 Onest,system-ui,sans-serif}
+body{background:radial-gradient(1100px 520px at 50% -8%,#1f3a5f 0%,transparent 62%),var(--bg);color:var(--text);font:400 15px/1.45 Onest,system-ui,sans-serif;padding-top:20px}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .hidden{display:none!important}
-.app{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100dvh}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:calc(100dvh - 20px);position:relative;z-index:1}
 .stage{display:flex;flex-direction:column;padding:16px 20px;gap:14px;min-width:0}
 .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .top h1{margin:0;font-size:18px;font-weight:700;margin-right:auto}
 .pill{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 12px;color:var(--muted);font-size:13px}
 .btn{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 14px}
 .btn:hover{border-color:var(--accent)}
-.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+.btn.primary{background:var(--btn);color:var(--btn-ink);border-color:var(--btn);font-weight:700}
+.btn.primary:hover{filter:brightness(1.12)}
+.btn[aria-pressed="false"]{opacity:.55}
 .load{display:flex;gap:8px}
 .load input{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 12px}
 .screen{position:relative;width:100%;max-height:calc(100dvh - 150px);aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;margin:0 auto}
 .box{position:absolute;inset:0}
 .box iframe{width:100%;height:100%;border:0;display:block}
-.empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:6px;color:var(--muted);padding:20px;z-index:1;background:#0d0f1a}
+.empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:6px;color:var(--muted);padding:20px;z-index:1;background:#0b1424}
 .empty b{color:var(--text);font-size:18px}
 .chat{display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--line);min-height:0}
 .chat header{padding:14px 16px;border-bottom:1px solid var(--line);font-weight:700}
@@ -40,13 +43,19 @@ button{cursor:pointer}
 .sys{color:var(--muted);font-size:13px;text-align:center}
 .send{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}
 .send input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 12px}
-.join{position:fixed;inset:0;background:rgba(10,12,22,.86);display:grid;place-items:center;z-index:10;padding:16px}
+.join{position:fixed;inset:0;background:rgba(6,12,24,.88);display:grid;place-items:center;z-index:10;padding:16px}
 .join form{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:24px;width:min(360px,100%);display:grid;gap:12px}
 .join h2{margin:0;font-size:20px}
 .join p{margin:0;color:var(--muted)}
 .join input{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+.garland{position:fixed;top:0;left:0;right:0;height:20px;z-index:5;pointer-events:none;overflow:hidden;display:flex;padding-left:10px}
+.garland::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:#08111f}
+.garland i{flex:none;width:8px;height:13px;margin:3px 18px 0 0;border-radius:50% 50% 50% 50%/40% 40% 60% 60%;background:var(--c);box-shadow:0 0 10px 2px var(--c);animation:twinkle 2.4s ease-in-out infinite}
+@keyframes twinkle{0%,100%{opacity:1}50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.garland i{animation:none}}
 @media (max-width:860px){
-  .app{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);height:100dvh}
+  .app{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);height:calc(100dvh - 20px)}
   .stage{padding:12px}
   .screen{max-height:none}
   .chat{border-left:0;border-top:1px solid var(--line)}
@@ -54,10 +63,12 @@ button{cursor:pointer}
 </style>
 </head>
 <body>
+<canvas id="snow" aria-hidden="true"></canvas>
+<div class="garland" id="garland" aria-hidden="true"></div>
 <div class="join" id="join">
   <form id="joinForm">
-    <h2>Смотрим вместе</h2>
-    <p>Комната <b id="roomName"></b>. Как вас называть в чате?</p>
+    <h2>🎄 Смотрим вместе</h2>
+    <p>С наступающим Новым годом! ✨<br>Комната <b id="roomName"></b>. Как вас называть в чате?</p>
     <input id="nameInput" maxlength="24" placeholder="Ваше имя" required autofocus>
     <button class="btn primary" type="submit">Войти в комнату</button>
   </form>
@@ -66,8 +77,10 @@ button{cursor:pointer}
 <div class="app">
   <main class="stage">
     <div class="top">
-      <h1>Смотрим вместе</h1>
+      <h1>🎄 Смотрим вместе</h1>
+      <span class="pill" id="ny" hidden></span>
       <span class="pill" id="count">В комнате: 0</span>
+      <button class="btn" id="snowBtn" aria-pressed="true">❄ Снег</button>
       <button class="btn" id="resync" title="Подтянуть время к остальным">Синхронизировать</button>
       <button class="btn" id="copy">Скопировать ссылку</button>
     </div>
@@ -357,6 +370,67 @@ socket.on('init', ({ state, chat }) => { log.textContent = ''; chat.forEach(addM
 socket.on('state', applyState);
 socket.on('chat', addMsg);
 socket.on('users', (list) => { $('count').textContent = 'В комнате: ' + list.length; $('count').title = list.join(', '); });
+
+// ---- новогоднее оформление
+(function () {
+  // гирлянда
+  const g = $('garland'), cols = ['#ff5d5d', '#f4c95d', '#5fd3a0', '#6ab7ff'];
+  const n = Math.min(160, Math.ceil(Math.max(innerWidth, screen.width) / 26));
+  for (let i = 0; i < n; i++) {
+    const b = document.createElement('i');
+    b.style.setProperty('--c', cols[i % 4]);
+    b.style.animationDelay = (i % 7) * 0.3 + 's';
+    g.appendChild(b);
+  }
+
+  // снег (рисуется позади плеера и чата, на видео не мешает)
+  const cv = $('snow'), ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let saved = null; try { saved = localStorage.getItem('wt-snow'); } catch (e) {}
+  let on = !reduce && saved !== '0', flakes = [], W = 0, H = 0, raf = 0;
+  const mk = (rand) => ({ x: Math.random() * W, y: rand ? Math.random() * H : -8, r: Math.random() * 2.2 + 0.8, v: Math.random() * 0.8 + 0.4, p: Math.random() * 6.28, a: Math.random() * 0.5 + 0.4 });
+  function resize() {
+    const d = devicePixelRatio || 1; W = innerWidth; H = innerHeight;
+    cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0);
+    flakes = Array.from({ length: Math.round(Math.min(120, W * H / 14000)) }, () => mk(true));
+  }
+  function frame() {
+    ctx.clearRect(0, 0, W, H); ctx.fillStyle = '#fff';
+    for (const f of flakes) {
+      f.y += f.v; f.p += 0.015; f.x += Math.sin(f.p) * 0.4;
+      if (f.y > H + 8) Object.assign(f, mk(false));
+      ctx.globalAlpha = f.a; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fill();
+    }
+    raf = requestAnimationFrame(frame);
+  }
+  function start() {
+    cancelAnimationFrame(raf);
+    if (on && !document.hidden) raf = requestAnimationFrame(frame); else ctx.clearRect(0, 0, W, H);
+  }
+  const btn = $('snowBtn');
+  btn.setAttribute('aria-pressed', on);
+  btn.onclick = () => {
+    on = !on; btn.setAttribute('aria-pressed', on);
+    try { localStorage.setItem('wt-snow', on ? '1' : '0'); } catch (e) {}
+    start();
+  };
+  addEventListener('resize', () => { resize(); start(); });
+  document.addEventListener('visibilitychange', start);
+  resize(); start();
+
+  // отсчёт до Нового года
+  const ny = $('ny');
+  function tick() {
+    const d = new Date(), m = d.getMonth();
+    if (m === 11) {
+      const t = new Date(d.getFullYear() + 1, 0, 1) - d;
+      ny.textContent = `🎄 До Нового года: ${Math.floor(t / 864e5)} дн. ${Math.floor(t % 864e5 / 36e5)} ч`;
+      ny.hidden = false;
+    } else if (m === 0 && d.getDate() <= 10) { ny.textContent = '🎉 С Новым годом!'; ny.hidden = false; }
+    else ny.hidden = true;
+  }
+  tick(); setInterval(tick, 60000);
+})();
 </script>
 </body>
 </html>
